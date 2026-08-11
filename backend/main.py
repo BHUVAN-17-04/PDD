@@ -474,10 +474,8 @@ async def send_otp(req: OTPRequest):
     )
     logger.info(f"🔒 Generated secure 6-digit OTP for {email} (expires in 5 mins). Sending via SMTP...")
 
-    # Log box in Python terminal console
-    print("\n" + "=" * 56)
-    print(f" [OTP DISPATCH] GRAMMAPP VERIFICATION CODE FOR {email}: [ {raw_otp} ]")
-    print("=" * 56 + "\n")
+    # Log OTP dispatch (OTP value intentionally masked in logs for security)
+    logger.info(f"🔒 OTP dispatched for {email} — code masked for security")
 
     # Real Email Dispatch via SMTP
     smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
@@ -521,7 +519,7 @@ async def send_otp(req: OTPRequest):
                 server.login(smtp_user, clean_pass)
                 server.sendmail(smtp_user, [email], msg.as_string())
             email_sent = True
-            logger.info(f"📧 REAL EMAIL DELIVERED via Gmail SMTP to {email} with OTP: {raw_otp}")
+            logger.info(f"📧 REAL EMAIL DELIVERED via Gmail SMTP to {email}")
         except Exception as e:
             delivery_error = f"Gmail SMTP delivery failed: {str(e)}"
             logger.error(f"Failed to send SMTP email: {e}")
