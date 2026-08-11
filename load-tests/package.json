@@ -1,0 +1,29 @@
+{
+  "name": "grammapp-load-tests",
+  "version": "1.0.0",
+  "description": "GrammApp Baseline / Load Testing Suite — 100 VUs × 60 Seconds",
+  "main": "run-load-test.js",
+  "scripts": {
+    "test": "node run-load-test.js",
+    "test:k6": "k6 run baseline-load-test.js",
+    "test:k6:live": "k6 run --out json=results/k6-output.json baseline-load-test.js",
+    "test:custom-url": "cross-env BASE_URL=http://localhost:8000 node run-load-test.js",
+    "generate-report": "node generate-load-report.js"
+  },
+  "keywords": [
+    "load-test",
+    "baseline",
+    "performance",
+    "grammapp",
+    "k6",
+    "fastapi"
+  ],
+  "author": "GrammApp QA Performance Team",
+  "license": "MIT",
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3"
+  }
+}

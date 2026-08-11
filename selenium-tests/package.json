@@ -1,0 +1,28 @@
+{
+  "name": "grammapp-selenium-tests",
+  "version": "1.0.0",
+  "description": "Selenium WebDriver E2E Automation Testing Suite for GrammApp Web Frontend",
+  "main": "tests/login-tests.js",
+  "scripts": {
+    "test": "mocha tests/login-tests.js --timeout 60000",
+    "generate-report": "node generate_excel_report.js"
+  },
+  "keywords": [
+    "selenium",
+    "selenium-webdriver",
+    "e2e",
+    "web-testing",
+    "excel-report",
+    "grammapp"
+  ],
+  "author": "GrammApp QA Automation Team",
+  "license": "MIT",
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.20.0"
+  },
+  "devDependencies": {
+    "chromedriver": "^124.0.0",
+    "mocha": "^10.4.0"
+  }
+}

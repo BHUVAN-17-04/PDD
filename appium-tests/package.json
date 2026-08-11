@@ -1,0 +1,31 @@
+{
+  "name": "grammapp-appium-tests",
+  "version": "1.0.0",
+  "description": "Appium E2E Automation Test Suite and Excel Report Generator for GrammApp",
+  "main": "index.js",
+  "scripts": {
+    "test": "wdio run wdio.conf.js",
+    "generate-report": "node generate_excel_report.js"
+  },
+  "keywords": [
+    "appium",
+    "webdriverio",
+    "e2e",
+    "testing",
+    "excel-report",
+    "grammapp"
+  ],
+  "author": "GrammApp QA Team",
+  "license": "MIT",
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "@wdio/cli": "^8.32.0",
+    "@wdio/local-runner": "^8.32.0",
+    "@wdio/mocha-framework": "^8.32.0",
+    "@wdio/spec-reporter": "^8.32.0",
+    "appium": "^2.5.0",
+    "webdriverio": "^8.32.0"
+  }
+}

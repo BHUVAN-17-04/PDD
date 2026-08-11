@@ -1,0 +1,9 @@
+-- Seed data for GrammApp
+
+-- 1. Insert sample authorities
+INSERT INTO public.authorities (id, authority_name, department, state, district, mandal, village, supported_issue_categories, email, phone_number, office_address, website, active)
+VALUES 
+('d1111111-1111-1111-1111-111111111111', 'Kollipara Gram Panchayat', 'Gram Panchayat', 'Andhra Pradesh', 'Guntur', 'Kollipara', 'Kollipara', '["Potholes", "Streetlight problems", "Water leakage", "Drainage blockage", "Garbage accumulation", "Damaged public taps", "Sewage overflow"]'::jsonb, 'kollipara.panchayat@ap.gov.in', '08644-242001', 'Panchayat Office, Main Road, Kollipara, Andhra Pradesh - 522304', 'http://kollipara.ap.gov.in', true),
+('d2222222-2222-2222-2222-222222222222', 'Kollipara Electricity Sub-station', 'Electricity Department', 'Andhra Pradesh', 'Guntur', 'Kollipara', 'Kollipara', '["Broken electric poles", "Fallen electric wires", "Streetlight problems"]'::jsonb, 'ee.kollipara@aptransco.co.in', '9440811223', 'AP Transco Sub-station, Bypass Road, Kollipara, Andhra Pradesh - 522304', 'http://aptransco.co.in', true),
+('d3333333-3333-3333-3333-333333333333', 'Tenali Roads & Buildings Division', 'Roads & Buildings Department', 'Andhra Pradesh', 'Guntur', 'Tenali', NULL, '["Potholes", "Damaged roads", "Damaged bridges", "Flooded roads"]'::jsonb, 'ee.tenali.rb@ap.gov.in', '08644-223405', 'R&B Office, Near Railway Station, Tenali, Andhra Pradesh - 522201', 'http://aprb.gov.in', true),
+('d4444444-4444-4444-4444-444444444444', 'Kollipara Primary Health Centre', 'Health Department', 'Andhra Pradesh', 'Guntur', 'Kollipara', 'Kollipara', '["Public toilet maintenance problems", "Garbage accumulation", "Sewage overflow"]'::jsonb, 'phc.kollipara@aphealth.gov.in', '08644-242108', 'PHC Campus, Hospital Road, Kollipara, Andhra Pradesh - 522304', 'http://aphealth.co.in', true);

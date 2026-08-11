@@ -1,0 +1,332 @@
+name: GrammApp Security Review — SAST, Dependency Scan & API Security
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  # ─────────────────────────────────────────────
+  # JOB 1: Backend Technology Detection
+  # ─────────────────────────────────────────────
+  detect-stack:
+    name: 🔍 Detect Backend Technology Stack
+    runs-on: ubuntu-latest
+    outputs:
+      is_python: ${{ steps.detect.outputs.is_python }}
+      is_node: ${{ steps.detect.outputs.is_node }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect backend stack
+        id: detect
+        run: |
+          IS_PYTHON=false
+          IS_NODE=false
+          if [ -f "backend/requirements.txt" ] || [ -f "backend/main.py" ]; then
+            IS_PYTHON=true
+          fi
+          if [ -f "package.json" ]; then
+            IS_NODE=true
+          fi
+          echo "is_python=$IS_PYTHON" >> $GITHUB_OUTPUT
+          echo "is_node=$IS_NODE" >> $GITHUB_OUTPUT
+          echo "✅ Detected Python backend: $IS_PYTHON | Node frontend: $IS_NODE"
+
+  # ─────────────────────────────────────────────
+  # JOB 2: Python SAST — Bandit + Semgrep
+  # ─────────────────────────────────────────────
+  python-sast:
+    name: 🐍 Python SAST — Bandit & Semgrep
+    runs-on: ubuntu-latest
+    needs: detect-stack
+    if: needs.detect-stack.outputs.is_python == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install SAST tools
+        run: |
+          pip install bandit semgrep
+
+      - name: Run Bandit SAST on backend
+        run: |
+          bandit -r backend/ -f json -o bandit-report.json --severity-level medium || true
+          bandit -r backend/ -f txt --severity-level medium || true
+
+      - name: Run Semgrep SAST
+        run: |
+          semgrep --config=auto backend/ --json -o semgrep-report.json || true
+          semgrep --config=auto backend/ || true
+
+      - name: Check for CRITICAL findings (Bandit HIGH severity)
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          try:
+              with open("bandit-report.json") as f:
+                  data = json.load(f)
+              high = [r for r in data.get("results", []) if r.get("issue_severity") == "HIGH"]
+              if high:
+                  print(f"❌ CRITICAL: {len(high)} HIGH severity Bandit findings!")
+                  for r in high:
+                      print(f"  {r['test_id']}: {r['issue_text']} @ {r['filename']}:{r['line_number']}")
+                  sys.exit(1)
+              else:
+                  print("✅ No HIGH severity Bandit findings.")
+          except FileNotFoundError:
+              print("⚠️ Bandit report not found, skipping critical check.")
+          EOF
+
+      - name: Upload SAST reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-sast-reports
+          path: |
+            bandit-report.json
+            semgrep-report.json
+
+  # ─────────────────────────────────────────────
+  # JOB 3: Dependency Scanning — Safety (Python) + npm audit (Node)
+  # ─────────────────────────────────────────────
+  dependency-scan:
+    name: 📦 Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    needs: detect-stack
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: needs.detect-stack.outputs.is_python == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python dependency scan (pip-audit)
+        if: needs.detect-stack.outputs.is_python == 'true'
+        run: |
+          pip install pip-audit
+          pip-audit -r backend/requirements.txt --format json -o pip-audit-report.json || true
+          pip-audit -r backend/requirements.txt || true
+
+      - name: Set up Node.js
+        if: needs.detect-stack.outputs.is_node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Node.js npm audit
+        if: needs.detect-stack.outputs.is_node == 'true'
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          npm audit || true
+
+      - name: Upload dependency reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-scan-reports
+          path: |
+            pip-audit-report.json
+            npm-audit-report.json
+
+  # ─────────────────────────────────────────────
+  # JOB 4: Secret Scanning — Gitleaks
+  # ─────────────────────────────────────────────
+  secret-scan:
+    name: 🔑 Secret Scanning — Gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        continue-on-error: true
+
+      - name: Check for .env in git history
+        run: |
+          echo "🔍 Checking for .env files tracked in git..."
+          if git ls-files | grep -E "^\.env$|^\.env\." | grep -v ".env.example"; then
+            echo "❌ CRITICAL: .env file(s) found tracked in git repository!"
+            echo "Run: git rm --cached .env && echo '.env' >> .gitignore && git commit"
+            exit 1
+          else
+            echo "✅ No .env files found in git tracking."
+          fi
+
+      - name: Scan for hardcoded secrets patterns
+        run: |
+          echo "🔍 Scanning for hardcoded API key patterns..."
+          PATTERNS=(
+            "sk-proj-"
+            "AIzaSy"
+            "sb_secret_"
+            "sb_publishable_"
+            "SMTP_PASSWORD"
+            "api_key\s*=\s*['\"][A-Za-z0-9]"
+          )
+          FOUND=0
+          for pattern in "${PATTERNS[@]}"; do
+            if grep -r --include="*.py" --include="*.ts" --include="*.js" -l "$pattern" . --exclude-dir=node_modules --exclude-dir=.git 2>/dev/null; then
+              echo "⚠️ Found potential secret pattern: $pattern"
+              FOUND=1
+            fi
+          done
+          if [ $FOUND -eq 1 ]; then
+            echo "⚠️ Potential hardcoded secrets detected. Review above files."
+          else
+            echo "✅ No hardcoded secret patterns found in source files."
+          fi
+
+  # ─────────────────────────────────────────────
+  # JOB 5: API Security Checks
+  # ─────────────────────────────────────────────
+  api-security:
+    name: 🌐 API Security Checks
+    runs-on: ubuntu-latest
+    needs: detect-stack
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install API security tools
+        run: |
+          pip install httpx
+
+      - name: Run CORS misconfiguration check (static analysis)
+        run: |
+          python3 - <<'EOF'
+          import re, sys
+          with open("backend/main.py") as f:
+              content = f.read()
+          
+          findings = []
+          
+          # Check for wildcard CORS
+          if 'allow_origins=["*"]' in content or "allow_origins=['*']" in content:
+              findings.append("❌ CRITICAL: Wildcard CORS allow_origins=['*'] detected")
+          
+          # Check for missing auth
+          if 'Depends(' not in content and 'api_key_header' not in content:
+              findings.append("❌ HIGH: No authentication dependency injection found on API endpoints")
+          
+          # Check for OTP in logs
+          if 'print' in content and 'raw_otp' in content:
+              findings.append("❌ CRITICAL: Raw OTP value printed to console stdout")
+          
+          # Check for debug docs
+          if 'FastAPI(' in content and 'docs_url=None' not in content:
+              findings.append("⚠️ HIGH: FastAPI /docs and /redoc exposed (no docs_url=None)")
+          
+          # Check for reload=True
+          if 'reload=True' in content:
+              findings.append("⚠️ MEDIUM: uvicorn reload=True detected (development mode in production)")
+          
+          # Check for host=0.0.0.0
+          if 'host="0.0.0.0"' in content:
+              findings.append("⚠️ MEDIUM: uvicorn bound to 0.0.0.0 (all interfaces)")
+          
+          # Check for no file size limits
+          if 'MAX_IMAGE_SIZE' not in content and 'max_size' not in content:
+              findings.append("⚠️ HIGH: No file upload size limit detected")
+          
+          print("\n🔐 GrammApp API Security Static Analysis Results:")
+          print("=" * 60)
+          for f in findings:
+              print(f)
+          
+          print(f"\nTotal findings: {len(findings)}")
+          
+          # Fail on Critical findings
+          critical = [f for f in findings if "CRITICAL" in f]
+          if critical:
+              print(f"\n❌ BUILD FAILED: {len(critical)} critical security issues found!")
+              sys.exit(1)
+          else:
+              print("\n✅ No critical API security issues detected by static analysis.")
+          EOF
+
+      - name: Check .env not committed
+        run: |
+          if [ -f ".env" ]; then
+            echo "⚠️ Root .env file exists. Verifying it is in .gitignore..."
+            if grep -q "^\.env$" .gitignore 2>/dev/null; then
+              echo "✅ .env found in .gitignore"
+            else
+              echo "❌ CRITICAL: Root .env file NOT listed in .gitignore!"
+              exit 1
+            fi
+          fi
+
+  # ─────────────────────────────────────────────
+  # JOB 6: Generate Security Report Summary
+  # ─────────────────────────────────────────────
+  generate-report:
+    name: 📊 Generate GitHub Actions Security Summary
+    runs-on: ubuntu-latest
+    needs: [python-sast, dependency-scan, secret-scan, api-security]
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all security artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: security-artifacts/
+        continue-on-error: true
+
+      - name: Generate GitHub Actions Step Summary
+        run: |
+          cat >> $GITHUB_STEP_SUMMARY << 'EOF'
+          # 🔐 GrammApp Security Assessment Summary
+          
+          | Assessment Phase | Status |
+          |---|---|
+          | Python SAST (Bandit + Semgrep) | ${{ needs.python-sast.result }} |
+          | Dependency Scan (pip-audit + npm audit) | ${{ needs.dependency-scan.result }} |
+          | Secret Scanning (Gitleaks) | ${{ needs.secret-scan.result }} |
+          | API Security Static Analysis | ${{ needs.api-security.result }} |
+          
+          ## Known Critical Findings
+          
+          | ID | Severity | Finding |
+          |---|---|---|
+          | FIND-001 | 🔴 Critical | Hardcoded API keys in .env |
+          | FIND-002 | 🔴 Critical | No auth on any API endpoint |
+          | FIND-003 | 🔴 Critical | OTP printed in plaintext to console |
+          | FIND-004 | 🟠 High | Wildcard CORS with allow_credentials=True |
+          | FIND-005 | 🟠 High | No rate limiting on OTP send |
+          
+          ## Overall Security Score: 36/100
+          
+          > ⚠️ **Do not deploy to production until FIND-001, FIND-002, and FIND-003 are resolved.**
+          EOF
+
+      - name: Upload consolidated security artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grammapp-security-report
+          path: security-artifacts/
+          retention-days: 30
