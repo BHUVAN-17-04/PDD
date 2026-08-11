@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
+// NOTE: Never hardcode secrets here. Set these in your .env file (gitignored).
+// See .env.example for required variables.
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
