@@ -5,9 +5,9 @@ name: GrammApp - Full Test Suite (Appium, Selenium, Load, Security)
 # ─────────────────────────────────────────────────────────────────────────────
 on:
   push:
-    branches: ["main", "develop", "feature/**"]
+    branches: ["master", "main", "develop", "feature/**"]
   pull_request:
-    branches: ["main", "develop"]
+    branches: ["master", "main", "develop"]
   workflow_dispatch:
     inputs:
       run_appium:
