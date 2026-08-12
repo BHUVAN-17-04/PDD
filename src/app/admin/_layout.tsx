@@ -60,10 +60,20 @@ export default function AdminLayout() {
   }
 
   const getMenuItems = () => {
-    // Read role from DB profile — never from email string comparison
-    const role = ((admin as any)?.role || (admin?.role || '')).toLowerCase();
+    // dbRole = raw DB value e.g. 'district_authority'
+    // role = display label e.g. 'District Admin'
+    // Always prefer dbRole for accurate menu selection
+    const dbRole = ((admin as any)?.dbRole || '').toLowerCase();
+    const role = (admin?.role || '').toLowerCase();
 
-    if (role === 'super_admin' || role.includes('super')) {
+    // Determine effective role — dbRole is authoritative
+    const isSuper    = dbRole === 'super_admin'        || role.includes('super');
+    const isState    = dbRole === 'state_authority'    || role === 'state admin';
+    const isDistrict = dbRole === 'district_authority' || role === 'district admin';
+    const isMandal   = dbRole === 'mandal_authority'   || role === 'department officer';
+    const isWorker   = dbRole === 'field_worker'       || role === 'verification officer';
+
+    if (isSuper) {
       return [
         { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Admin Management', icon: 'shield-checkmark-sharp', route: '/admin/management' },
@@ -76,7 +86,7 @@ export default function AdminLayout() {
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile & Audit Logs', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role === 'state_authority' || role.includes('state')) {
+    } else if (isState) {
       return [
         { label: 'State Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Districts Overview', icon: 'business-sharp', route: '/admin/officers' },
@@ -88,7 +98,7 @@ export default function AdminLayout() {
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role === 'district_authority' || role.includes('district')) {
+    } else if (isDistrict) {
       return [
         { label: 'District Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Mandals Overview', icon: 'location-sharp', route: '/admin/officers' },
@@ -100,7 +110,7 @@ export default function AdminLayout() {
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role === 'mandal_authority' || role.includes('mandal')) {
+    } else if (isMandal) {
       return [
         { label: 'Mandal Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Mandal Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
@@ -113,8 +123,7 @@ export default function AdminLayout() {
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role === 'field_worker') {
-      // Field workers only see their assigned complaints
+    } else if (isWorker) {
       return [
         { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Assigned Complaints', icon: 'clipboard-sharp', route: '/admin/issues' },

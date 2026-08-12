@@ -211,6 +211,72 @@ export const adminService = {
 
   getCurrentAdmin: async (): Promise<AdminUser | null> => {
     try {
+      // 1. First try the unified user profile (set by the new unified login)
+      const profileStr = await AsyncStorage.getItem('grammapp_user_profile');
+      const sessionStr = await AsyncStorage.getItem('grammapp_user_session');
+
+      if (profileStr) {
+        const profile = JSON.parse(profileStr);
+        const session = sessionStr ? JSON.parse(sessionStr) : {};
+        const email = profile.email || session.email || '';
+
+        // Check if this is an admin/authority/field_worker account
+        let accountType = profile.account_type || session.account_type || '';
+        let dbRole = profile.role || session.role || '';
+
+        // If role not in cache, do a live Supabase lookup
+        if (!dbRole && email) {
+          try {
+            const { data } = await supabase
+              .from('profiles')
+              .select('account_type, role, full_name, state, district, mandal')
+              .eq('email', email.trim().toLowerCase())
+              .maybeSingle();
+            if (data) {
+              accountType = data.account_type || 'citizen';
+              dbRole = data.role || 'citizen';
+              // Update cache
+              profile.account_type = accountType;
+              profile.role = dbRole;
+              await AsyncStorage.setItem('grammapp_user_profile', JSON.stringify(profile));
+            }
+          } catch (_) {}
+        }
+
+        // Only return AdminUser if NOT a citizen
+        if (accountType !== 'citizen' && dbRole !== 'citizen' && email) {
+          // Map DB role → AdminRole display value
+          const roleMap: Record<string, AdminRole> = {
+            'super_admin':        'Super Admin',
+            'state_authority':    'State Admin',
+            'district_authority': 'District Admin',
+            'mandal_authority':   'Department Officer',
+            'field_worker':       'Verification Officer',
+          };
+          const adminRole: AdminRole = roleMap[dbRole] || 'Support Executive';
+
+          const adminUser: AdminUser = {
+            uid: profile.id || session.uid || '',
+            fullName: profile.full_name || 'Admin User',
+            email,
+            role: adminRole,
+            // Store DB role string for accurate menu rendering
+            ...(dbRole ? { dbRole } : {}),
+            state: profile.state || '',
+            district: profile.district || '',
+            mandal: profile.mandal || '',
+            active: profile.is_active !== false,
+            createdAt: profile.created_at || new Date().toISOString(),
+            lastLogin: new Date().toISOString(),
+          } as any;
+
+          // Also write to ADMIN_SESSION_KEY for backward compat with legacy code
+          await AsyncStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(adminUser));
+          return adminUser;
+        }
+      }
+
+      // 2. Fall back to legacy admin session (for backward compat)
       const data = await AsyncStorage.getItem(ADMIN_SESSION_KEY);
       return data ? JSON.parse(data) : null;
     } catch {
