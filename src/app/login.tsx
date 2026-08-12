@@ -171,7 +171,7 @@ export default function UnifiedLoginScreen() {
             </Pressable>
 
             {/* Forgot PIN */}
-            <Pressable onPress={() => router.push('/auth/forgot-pin')} style={styles.linkRow}>
+            <Pressable onPress={() => router.push('/auth/reset-pin')} style={styles.linkRow}>
               <Text style={[styles.linkText, { color: colors.primary }]}>Forgot PIN?</Text>
             </Pressable>
           </View>
