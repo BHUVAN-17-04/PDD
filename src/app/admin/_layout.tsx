@@ -25,9 +25,7 @@ export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
 
   const isPublicAdminPage =
-    pathname === '/admin/login' ||
     pathname === '/admin/accept-invitation' ||
-    pathname.endsWith('/admin/login') ||
     pathname.endsWith('/admin/accept-invitation');
 
   useEffect(() => {
@@ -35,7 +33,8 @@ export default function AdminLayout() {
       setAdmin(res);
       setLoading(false);
       if (!res && !isPublicAdminPage) {
-        router.replace('/admin/login');
+        // Redirect to unified login, not /admin/login
+        router.replace('/login');
       }
     });
   }, [pathname]);
@@ -61,9 +60,10 @@ export default function AdminLayout() {
   }
 
   const getMenuItems = () => {
-    const role = (admin?.role || 'Super Admin').toLowerCase();
+    // Read role from DB profile — never from email string comparison
+    const role = ((admin as any)?.role || (admin?.role || '')).toLowerCase();
 
-    if (role.includes('super')) {
+    if (role === 'super_admin' || role.includes('super')) {
       return [
         { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Admin Management', icon: 'shield-checkmark-sharp', route: '/admin/management' },
@@ -74,42 +74,58 @@ export default function AdminLayout() {
         { label: 'SLA Escalation Center', icon: 'time-sharp', route: '/admin/escalation' },
         { label: 'Geographic Map', icon: 'map-sharp', route: '/admin/map' },
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
-        { label: 'Admin Profile & Logs', icon: 'document-text-sharp', route: '/admin/profile' },
+        { label: 'Profile & Audit Logs', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role.includes('state')) {
+    } else if (role === 'state_authority' || role.includes('state')) {
       return [
         { label: 'State Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Districts Overview', icon: 'business-sharp', route: '/admin' },
+        { label: 'Districts Overview', icon: 'business-sharp', route: '/admin/officers' },
         { label: 'State Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'District Officers', icon: 'people-sharp', route: '/admin/officers' },
+        { label: 'Add Authorities', icon: 'person-add-sharp', route: '/admin/management' },
         { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
         { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
         { label: 'State Map', icon: 'map-sharp', route: '/admin/map' },
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else if (role.includes('district')) {
+    } else if (role === 'district_authority' || role.includes('district')) {
       return [
         { label: 'District Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Mandals Overview', icon: 'location-sharp', route: '/admin' },
+        { label: 'Mandals Overview', icon: 'location-sharp', route: '/admin/officers' },
         { label: 'District Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'Mandal Officers', icon: 'people-sharp', route: '/admin/officers' },
+        { label: 'Add Authorities', icon: 'person-add-sharp', route: '/admin/management' },
         { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
         { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
         { label: 'District Map', icon: 'map-sharp', route: '/admin/map' },
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
-    } else {
+    } else if (role === 'mandal_authority' || role.includes('mandal')) {
       return [
         { label: 'Mandal Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Mandal Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
         { label: 'Local Officers', icon: 'people-sharp', route: '/admin/officers' },
+        { label: 'Add Field Workers', icon: 'person-add-sharp', route: '/admin/management' },
         { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
         { label: 'Verification Queue', icon: 'shield-checkmark-sharp', route: '/admin/verification' },
         { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
         { label: 'Mandal Map', icon: 'map-sharp', route: '/admin/map' },
         { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
+        { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
+      ];
+    } else if (role === 'field_worker') {
+      // Field workers only see their assigned complaints
+      return [
+        { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
+        { label: 'Assigned Complaints', icon: 'clipboard-sharp', route: '/admin/issues' },
+        { label: 'Work Updates', icon: 'create-sharp', route: '/admin/verification' },
+        { label: 'Location Map', icon: 'map-sharp', route: '/admin/map' },
+        { label: 'My Profile', icon: 'person-sharp', route: '/admin/profile' },
+      ];
+    } else {
+      // Fallback for any unknown role
+      return [
+        { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
         { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
       ];
     }

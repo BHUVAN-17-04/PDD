@@ -34,6 +34,20 @@ try:
 except ImportError:
     GEMINI_AVAILABLE = False
 
+# Local classifier (no API key required)
+try:
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'services'))
+    from issue_classifier import classify_issue
+    LOCAL_CLASSIFIER_AVAILABLE = True
+    logger.info("✅ Local issue classifier loaded successfully.")
+except Exception as e:
+    LOCAL_CLASSIFIER_AVAILABLE = False
+    logger.warning(f"Local classifier unavailable: {e}")
+
+# OTP Mode: 'development' prints OTP to console, 'production' requires SMTP
+OTP_MODE = os.environ.get("OTP_MODE", "development")
+
 # Pydantic schema matching the required response format
 class AIAnalysisResponse(BaseModel):
     issue_detected: bool = Field(description="True if a village public infrastructure or service problem is detected")
@@ -472,10 +486,16 @@ async def send_otp(req: OTPRequest):
         else "One-Time Login Code" if req.purpose == "login"
         else "Account Verification Code"
     )
-    logger.info(f"🔒 Generated secure 6-digit OTP for {email} (expires in 5 mins). Sending via SMTP...")
+    logger.info(f"🔒 Generated secure 6-digit OTP for {email} (expires in 5 mins).")
 
-    # Log OTP dispatch (OTP value intentionally masked in logs for security)
-    logger.info(f"🔒 OTP dispatched for {email} — code masked for security")
+    # DEV MODE: Print OTP to console — no SMTP required
+    if OTP_MODE == "development":
+        print(f"\n{'='*50}")
+        print(f" [DEV OTP] Email: {email}")
+        print(f" [DEV OTP] Code:  {raw_otp}")
+        print(f" [DEV OTP] Expires in 5 minutes")
+        print(f"{'='*50}\n")
+        logger.info(f"[DEV MODE] OTP for {email} printed to console")
 
     # Real Email Dispatch via SMTP
     smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
@@ -802,7 +822,67 @@ async def get_villages_by_pincode(pincode: str, state: Optional[str] = None, dis
     }
 
 
+# ── Local Issue Classification Endpoint (No API Key Required) ─────────────────
+class ClassifyRequest(BaseModel):
+    description: str
+    language: Optional[str] = "en"
+
+@app.post("/api/classify")
+async def classify_text_issue(req: ClassifyRequest):
+    """
+    Classify a civic issue from text description using local ML classifier.
+    No external API key required — uses TF-IDF keyword scoring.
+    """
+    description = (req.description or "").strip()
+    if not description:
+        raise HTTPException(status_code=400, detail="Description cannot be empty.")
+
+    if LOCAL_CLASSIFIER_AVAILABLE:
+        result = classify_issue(description)
+        logger.info(f"[LOCAL CLASSIFY] '{description[:50]}...' → {result['category']} ({result['confidence_score']}%)")
+        return {
+            "category": result["category"],
+            "severity": result["severity"],
+            "department": result["department"],
+            "confidence_score": result["confidence_score"],
+            "source": "local_classifier",
+        }
+    else:
+        # Fallback: simple keyword detection when classifier not available
+        desc_lower = description.lower()
+        category = "Other"
+        if any(w in desc_lower for w in ["road", "pothole", "bridge", "path"]):
+            category = "Road"
+        elif any(w in desc_lower for w in ["water", "pipe", "tap", "supply"]):
+            category = "Water Supply"
+        elif any(w in desc_lower for w in ["electricity", "power", "light", "wire"]):
+            category = "Electricity"
+        elif any(w in desc_lower for w in ["drain", "sewage", "overflow"]):
+            category = "Drainage"
+        elif any(w in desc_lower for w in ["streetlight", "street light", "lamp"]):
+            category = "Streetlight"
+        elif any(w in desc_lower for w in ["garbage", "waste", "trash"]):
+            category = "Waste Management"
+
+        severity = "High" if any(w in desc_lower for w in ["urgent", "dangerous", "emergency", "critical"]) else "Medium"
+
+        return {
+            "category": category,
+            "severity": severity,
+            "department": "District Collector / Gram Panchayat",
+            "confidence_score": 65,
+            "source": "keyword_fallback",
+        }
+
+
+@app.get("/api/dev/otp-mode")
+async def get_otp_mode():
+    """Returns current OTP mode (development/production). For debugging only."""
+    return {"otp_mode": OTP_MODE, "smtp_configured": bool(os.environ.get("SMTP_USER"))}
+
+
 if __name__ == "__main__":
+
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
 

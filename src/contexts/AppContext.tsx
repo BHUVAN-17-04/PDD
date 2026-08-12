@@ -14,7 +14,13 @@ interface AppContextType {
   isLoading: boolean;
   isOnboardingCompleted: boolean;
   completeOnboarding: () => Promise<void>;
-  loginWithEmailAndPIN: (email: string, pin: string) => Promise<{ success: boolean; error?: string }>;
+  /** Returns role + accountType so the caller can route without email comparison */
+  loginWithEmailAndPIN: (email: string, pin: string) => Promise<{
+    success: boolean;
+    error?: string;
+    role?: string;
+    accountType?: string;
+  }>;
   logout: () => Promise<void>;
   updateProfile: (profileData: UserProfile) => Promise<{ success: boolean; error?: string }>;
   changeLanguage: (lang: string) => Promise<void>;
@@ -94,7 +100,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProfile(res.profile);
       const localDrafts = await complaintService.getOfflineDrafts(res.profile.id);
       setDrafts(localDrafts);
-      return { success: true };
+      // Return role info so the caller can route WITHOUT comparing email strings
+      const role = (res.profile as any).role || 'citizen';
+      const accountType = (res.profile as any).account_type || 'citizen';
+      return { success: true, role, accountType };
     }
     return { success: false, error: res.error };
   };
