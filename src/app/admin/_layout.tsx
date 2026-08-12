@@ -13,6 +13,7 @@ import { Slot, useRouter, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/theme';
 import { adminService, AdminUser } from '../../services/adminService';
+import { getMenuForRole } from '../../constants/sidebarMenus';
 
 export default function AdminLayout() {
   const router = useRouter();
@@ -59,88 +60,16 @@ export default function AdminLayout() {
     return <Slot />;
   }
 
-  const getMenuItems = () => {
-    // dbRole = raw DB value e.g. 'district_authority'
-    // role = display label e.g. 'District Admin'
-    // Always prefer dbRole for accurate menu selection
-    const dbRole = ((admin as any)?.dbRole || '').toLowerCase();
-    const role = (admin?.role || '').toLowerCase();
+  const rawRole = ((admin as any)?.dbRole || admin?.role || '').toLowerCase().replace(' ', '_');
+  const mappedRoleKey = rawRole.includes('super') ? 'super_admin'
+    : rawRole.includes('state') ? 'state_authority'
+    : rawRole.includes('district') ? 'district_authority'
+    : rawRole.includes('mandal') ? 'mandal_authority'
+    : rawRole.includes('field') || rawRole.includes('worker') ? 'field_worker'
+    : rawRole;
 
-    // Determine effective role — dbRole is authoritative
-    const isSuper    = dbRole === 'super_admin'        || role.includes('super');
-    const isState    = dbRole === 'state_authority'    || role === 'state admin';
-    const isDistrict = dbRole === 'district_authority' || role === 'district admin';
-    const isMandal   = dbRole === 'mandal_authority'   || role === 'department officer';
-    const isWorker   = dbRole === 'field_worker'       || role === 'verification officer';
+  const menuItems = getMenuForRole(mappedRoleKey);
 
-    if (isSuper) {
-      return [
-        { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Admin Management', icon: 'shield-checkmark-sharp', route: '/admin/management' },
-        { label: 'Officer Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
-        { label: 'All Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'Officers Directory', icon: 'people-sharp', route: '/admin/officers' },
-        { label: 'AI Review Queue', icon: 'eye-sharp', route: '/admin/verification' },
-        { label: 'SLA Escalation Center', icon: 'time-sharp', route: '/admin/escalation' },
-        { label: 'Geographic Map', icon: 'map-sharp', route: '/admin/map' },
-        { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
-        { label: 'Profile & Audit Logs', icon: 'document-text-sharp', route: '/admin/profile' },
-      ];
-    } else if (isState) {
-      return [
-        { label: 'State Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Districts Overview', icon: 'business-sharp', route: '/admin/officers' },
-        { label: 'State Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'Add Authorities', icon: 'person-add-sharp', route: '/admin/management' },
-        { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
-        { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
-        { label: 'State Map', icon: 'map-sharp', route: '/admin/map' },
-        { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
-        { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
-      ];
-    } else if (isDistrict) {
-      return [
-        { label: 'District Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Mandals Overview', icon: 'location-sharp', route: '/admin/officers' },
-        { label: 'District Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'Add Authorities', icon: 'person-add-sharp', route: '/admin/management' },
-        { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
-        { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
-        { label: 'District Map', icon: 'map-sharp', route: '/admin/map' },
-        { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
-        { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
-      ];
-    } else if (isMandal) {
-      return [
-        { label: 'Mandal Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Mandal Complaints', icon: 'alert-circle-sharp', route: '/admin/issues' },
-        { label: 'Local Officers', icon: 'people-sharp', route: '/admin/officers' },
-        { label: 'Add Field Workers', icon: 'person-add-sharp', route: '/admin/management' },
-        { label: 'Issue Invitations', icon: 'mail-sharp', route: '/admin/invitations' },
-        { label: 'Verification Queue', icon: 'shield-checkmark-sharp', route: '/admin/verification' },
-        { label: 'Escalations', icon: 'time-sharp', route: '/admin/escalation' },
-        { label: 'Mandal Map', icon: 'map-sharp', route: '/admin/map' },
-        { label: 'Reports & Analytics', icon: 'bar-chart-sharp', route: '/admin/reports' },
-        { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
-      ];
-    } else if (isWorker) {
-      return [
-        { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Assigned Complaints', icon: 'clipboard-sharp', route: '/admin/issues' },
-        { label: 'Work Updates', icon: 'create-sharp', route: '/admin/verification' },
-        { label: 'Location Map', icon: 'map-sharp', route: '/admin/map' },
-        { label: 'My Profile', icon: 'person-sharp', route: '/admin/profile' },
-      ];
-    } else {
-      // Fallback for any unknown role
-      return [
-        { label: 'Dashboard', icon: 'grid-sharp', route: '/admin' },
-        { label: 'Profile', icon: 'document-text-sharp', route: '/admin/profile' },
-      ];
-    }
-  };
-
-  const menuItems = getMenuItems();
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

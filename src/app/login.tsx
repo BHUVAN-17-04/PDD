@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../constants/theme';
 import { useApp } from '../contexts/AppContext';
+import { getCurrentUserProfile, getDashboardRoute, logAuthenticatedUser } from '../utils/authRedirect';
 
 export default function UnifiedLoginScreen() {
   const router = useRouter();
@@ -31,50 +32,44 @@ export default function UnifiedLoginScreen() {
 
     setLoading(true);
     try {
+      // Step 1: Authenticate User
       const result = await loginWithEmailAndPIN(trimmedEmail, trimmedPin);
       if (!result.success) {
         setError(
-          result.error === 'wrong_pin' ? 'Incorrect PIN. Please try again.'
-            : result.error || 'Login failed. Check your credentials.'
+          result.error === 'wrong_pin'
+            ? 'Incorrect PIN. Please try again.'
+            : result.error || 'Access Denied: Invalid credentials.'
         );
         setLoading(false);
         return;
       }
 
-      // ── Live Supabase role check — never route by email string ────────────
-      // This is the authoritative routing decision. Even if local cache is stale,
-      // the DB row is always correct.
-      try {
-        const { data: dbProfile } = await import('../services/supabase').then(m =>
-          m.supabase
-            .from('profiles')
-            .select('account_type, role')
-            .eq('email', trimmedEmail)
-            .maybeSingle()
-        );
+      // Step 2: Retrieve Profile from Database
+      const profile = await getCurrentUserProfile();
 
-        const accountType = dbProfile?.account_type || result.accountType || 'citizen';
-        const role = dbProfile?.role || result.role || 'citizen';
-
-        console.log(`[Login] ${trimmedEmail} → role: ${role} | account_type: ${accountType}`);
-
-        if (accountType === 'citizen' || role === 'citizen') {
-          router.replace('/(tabs)/home');
-        } else {
-          router.replace('/admin');
-        }
-      } catch {
-        // Fallback: use role returned from loginWithEmailAndPIN
-        const accountType = result.accountType || 'citizen';
-        const role = result.role || 'citizen';
-        if (accountType === 'citizen' || role === 'citizen') {
-          router.replace('/(tabs)/home');
-        } else {
-          router.replace('/admin');
-        }
+      if (!profile) {
+        setError('Unable to load user profile from database.');
+        setLoading(false);
+        return;
       }
+
+      // Step 3: Check Active Status
+      if (!profile.is_active) {
+        setError('Your account has been deactivated. Please contact support.');
+        setLoading(false);
+        return;
+      }
+
+      // Step 4: Central Role-based Routing
+      const dashboardRoute = getDashboardRoute(profile);
+
+      // Step 5: Role Debug Logging (Dev Mode)
+      logAuthenticatedUser(profile, dashboardRoute);
+
+      // Step 6: Navigate to Dashboard
+      router.replace(dashboardRoute as any);
     } catch (err: any) {
-      setError(err?.message || 'An unexpected error occurred.');
+      setError(err?.message || 'An unexpected error occurred during login.');
       setLoading(false);
     }
   };
@@ -138,7 +133,7 @@ export default function UnifiedLoginScreen() {
                 <Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} />
                 <TextInput
                   style={[styles.input, { color: colors.text }]}
-                  placeholder="Enter your 4-digit PIN"
+                  placeholder="Enter your PIN"
                   placeholderTextColor={colors.textSecondary}
                   value={pin}
                   onChangeText={setPin}
@@ -195,7 +190,9 @@ export default function UnifiedLoginScreen() {
             {[
               { email: 'citizen@example.com', label: 'Citizen' },
               { email: 'admin@grammapp.gov.in', label: 'Super Admin' },
+              { email: 'state.admin@grammapp.gov.in', label: 'State Authority' },
               { email: 'district.admin@grammapp.gov.in', label: 'District Authority' },
+              { email: 'mandal.admin@grammapp.gov.in', label: 'Mandal Authority' },
               { email: 'worker@grammapp.gov.in', label: 'Field Worker' },
             ].map((acc) => (
               <Pressable
