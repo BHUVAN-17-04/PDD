@@ -110,6 +110,10 @@ export interface UserProfile {
   longitude?: number;
   mobile_number?: string;
   phone_verified?: boolean;
+  // ── Role fields (from Supabase DB — never hardcoded) ──────────────────────
+  account_type?: 'citizen' | 'admin' | 'field_worker';
+  role?: 'citizen' | 'super_admin' | 'state_authority' | 'district_authority' | 'mandal_authority' | 'field_worker';
+  is_active?: boolean;
 }
 
 // ── Auth Service ──────────────────────────────────────────────────────────────
@@ -495,6 +499,7 @@ export const authService = {
       // PIN check
       const storedHash = userRecord.pinHash || '';
       if (storedHash) {
+        // Has a stored PIN hash — verify it
         const inputHash = await hashPIN(pin);
         let hashMatch = storedHash === inputHash;
         if (!hashMatch) {
@@ -507,13 +512,26 @@ export const authService = {
         if (!hashMatch) {
           return { success: false, error: 'wrong_pin' };
         }
+      } else if (dbProf) {
+        // Authority/admin account from Supabase — no local PIN stored yet
+        // Allow default PIN '1234' for all seeded accounts
+        // (Citizens who register set their own PIN)
+        const DEV_DEFAULT_PIN = '1234';
+        if (pin !== DEV_DEFAULT_PIN) {
+          return { success: false, error: 'wrong_pin' };
+        }
+        // Save the hash so future logins use it
+        const newHash = await hashPIN(pin);
+        userRecord.pinHash = newHash;
+        await saveLocalRegisteredUser(normalizedEmail, { ...userRecord, pinHash: newHash });
       }
+      // If no storedHash AND no dbProf: new unregistered user — skip PIN check, let them through
 
       const finalProfile: UserProfile = {
         id: dbProf?.id || (isUUID(userRecord.id) ? userRecord.id : `user_${Date.now()}`),
         full_name: dbProf?.full_name || userRecord.full_name || userRecord.name || 'Resident User',
         email: normalizedEmail,
-        address_line: dbProf?.address_line || userRecord.address_line || userRecord.address || (userRecord.village ? `${userRecord.village}, ${userRecord.mandal || userRecord.district}` : ''),
+        address_line: dbProf?.address_line || userRecord.address_line || userRecord.address || '',
         state: dbProf?.state || userRecord.state || '',
         district: dbProf?.district || userRecord.district || '',
         mandal: dbProf?.mandal || userRecord.mandal || '',
@@ -521,6 +539,10 @@ export const authService = {
         pincode: dbProf?.pincode || userRecord.pincode || '',
         preferred_language: dbProf?.preferred_language || userRecord.preferred_language || 'en',
         email_verified: true,
+        // ── Role from Supabase DB — this is the key routing field ──────────
+        account_type: dbProf?.account_type || userRecord.account_type || 'citizen',
+        role: dbProf?.role || userRecord.role || 'citizen',
+        is_active: dbProf?.is_active !== undefined ? dbProf.is_active : true,
       };
 
       const saveRes = await saveProfileToSupabase(finalProfile).catch(() => null);
@@ -529,9 +551,16 @@ export const authService = {
       }
 
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(finalProfile));
-      await AsyncStorage.setItem(USER_SESSION_KEY, JSON.stringify({ email: normalizedEmail, uid: finalProfile.id }));
+      await AsyncStorage.setItem(USER_SESSION_KEY, JSON.stringify({
+        email: normalizedEmail,
+        uid: finalProfile.id,
+        // Cache role in session so index.tsx can route without an extra DB call
+        account_type: finalProfile.account_type,
+        role: finalProfile.role,
+      }));
       await saveLocalRegisteredUser(normalizedEmail, { ...userRecord, ...finalProfile });
 
+      console.log(`[Auth] Login success — ${normalizedEmail} — role: ${finalProfile.role}`);
       return { success: true, profile: finalProfile };
     } catch (err: any) {
       console.warn('[Auth] loginWithEmailAndPIN error:', err.message);
