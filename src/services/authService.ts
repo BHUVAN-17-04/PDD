@@ -613,7 +613,12 @@ export const authService = {
             pincode: localProf.pincode || dbProf.pincode || '',
             preferred_language: localProf.preferred_language || dbProf.preferred_language || 'en',
             email_verified: true,
+            // ── ALWAYS read role from Supabase — never trust local cache for these ──
+            account_type: dbProf.account_type || localProf.account_type || 'citizen',
+            role: dbProf.role || localProf.role || 'citizen',
+            is_active: dbProf.is_active !== undefined ? dbProf.is_active : true,
           };
+          // Update local cache with fresh role info
           await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(freshedProfile));
           return freshedProfile;
         }

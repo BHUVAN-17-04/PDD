@@ -33,20 +33,45 @@ export default function UnifiedLoginScreen() {
     try {
       const result = await loginWithEmailAndPIN(trimmedEmail, trimmedPin);
       if (!result.success) {
-        setError(result.error || 'Login failed. Check your credentials.');
+        setError(
+          result.error === 'wrong_pin' ? 'Incorrect PIN. Please try again.'
+            : result.error || 'Login failed. Check your credentials.'
+        );
         setLoading(false);
         return;
       }
 
-      // Role-based routing — role comes from DB, never from email string
-      const role = result.role;
-      const accountType = result.accountType;
+      // ── Live Supabase role check — never route by email string ────────────
+      // This is the authoritative routing decision. Even if local cache is stale,
+      // the DB row is always correct.
+      try {
+        const { data: dbProfile } = await import('../services/supabase').then(m =>
+          m.supabase
+            .from('profiles')
+            .select('account_type, role')
+            .eq('email', trimmedEmail)
+            .maybeSingle()
+        );
 
-      if (accountType === 'citizen' || role === 'citizen') {
-        router.replace('/(tabs)/home');
-      } else {
-        // Admin / Field Worker → admin portal (role-aware sidebar handles the rest)
-        router.replace('/admin');
+        const accountType = dbProfile?.account_type || result.accountType || 'citizen';
+        const role = dbProfile?.role || result.role || 'citizen';
+
+        console.log(`[Login] ${trimmedEmail} → role: ${role} | account_type: ${accountType}`);
+
+        if (accountType === 'citizen' || role === 'citizen') {
+          router.replace('/(tabs)/home');
+        } else {
+          router.replace('/admin');
+        }
+      } catch {
+        // Fallback: use role returned from loginWithEmailAndPIN
+        const accountType = result.accountType || 'citizen';
+        const role = result.role || 'citizen';
+        if (accountType === 'citizen' || role === 'citizen') {
+          router.replace('/(tabs)/home');
+        } else {
+          router.replace('/admin');
+        }
       }
     } catch (err: any) {
       setError(err?.message || 'An unexpected error occurred.');

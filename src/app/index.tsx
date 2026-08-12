@@ -1,15 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, useColorScheme } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../contexts/AppContext';
 import { Colors, Spacing } from '../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '../services/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function EntryPoint() {
   const { user, profile, isLoading, isOnboardingCompleted } = useApp();
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     if (isLoading) return;
@@ -32,18 +35,67 @@ export default function EntryPoint() {
       return;
     }
 
-    // Step 4: Role-based routing from DB profile
-    const accountType = (profile as any).account_type || 'citizen';
-    const role = (profile as any).role || 'citizen';
-
-    if (accountType === 'citizen' || role === 'citizen') {
-      router.replace('/(tabs)/home');
-    } else {
-      // admin / field_worker → admin portal
-      // The admin layout reads the role and shows the correct sidebar
-      router.replace('/admin');
-    }
+    // Step 4: Role-based routing
+    // Always do a LIVE Supabase check — never trust stale local cache for routing
+    routeByRole();
   }, [isLoading, isOnboardingCompleted, user, profile]);
+
+  const routeByRole = async () => {
+    setChecking(true);
+    try {
+      const email = profile?.email || user?.email;
+
+      if (!email) {
+        router.replace('/login');
+        return;
+      }
+
+      // ── Live Supabase role lookup (authoritative source) ─────────────────
+      const { data: dbProfile, error } = await supabase
+        .from('profiles')
+        .select('account_type, role, is_active')
+        .eq('email', email.trim().toLowerCase())
+        .maybeSingle();
+
+      let accountType = 'citizen';
+      let role = 'citizen';
+
+      if (!error && dbProfile) {
+        accountType = dbProfile.account_type || 'citizen';
+        role = dbProfile.role || 'citizen';
+
+        // Update cached profile with latest role from DB
+        try {
+          const cached = await AsyncStorage.getItem('grammapp_user_profile');
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            parsed.account_type = accountType;
+            parsed.role = role;
+            await AsyncStorage.setItem('grammapp_user_profile', JSON.stringify(parsed));
+          }
+        } catch (_) {}
+      } else {
+        // Supabase unreachable — fall back to cached profile role
+        accountType = (profile as any)?.account_type || 'citizen';
+        role = (profile as any)?.role || 'citizen';
+      }
+
+      console.log(`[Router] ${email} → account_type: ${accountType} | role: ${role}`);
+
+      // ── Route by role — NEVER by email string comparison ─────────────────
+      if (accountType === 'citizen' || role === 'citizen') {
+        router.replace('/(tabs)/home');
+      } else {
+        // admin / field_worker / all authority roles → admin portal
+        router.replace('/admin');
+      }
+    } catch (err) {
+      console.warn('[Router] Role check error, defaulting to login:', err);
+      router.replace('/login');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -53,7 +105,7 @@ export default function EntryPoint() {
         </View>
         <Text style={[styles.appName, { color: colors.primary }]}>GrammApp</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Civic Issue Platform for Villages
+          {checking ? 'Identifying your account...' : 'Civic Issue Platform for Villages'}
         </Text>
         <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
       </View>
@@ -71,6 +123,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15, shadowRadius: 5,
   },
   appName: { fontSize: 32, fontWeight: '900', letterSpacing: 0.5 },
-  subtitle: { fontSize: 16, marginTop: Spacing.one, fontWeight: '600' },
+  subtitle: { fontSize: 16, marginTop: Spacing.one, fontWeight: '600', textAlign: 'center' },
   loader: { marginTop: Spacing.five },
 });
